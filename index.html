@@ -207,8 +207,61 @@ button:disabled { cursor: not-allowed; }
   .sq, .btn, .seg button { transition: background-color .12s ease, border-color .12s ease; }
 }
 </style>
+<style>
+/* Intro: a studio card, then the title screen, then the menu. */
+#intro { position: fixed; inset: 0; z-index: 100; overflow: hidden; display: grid; place-items: center;
+  background: radial-gradient(ellipse at 50% 38%, #34245a 0%, #1a1030 45%, #0b0716 100%);
+  color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none;
+  transition: opacity .6s ease; }
+#intro.gone { opacity: 0; pointer-events: none; }
+.istage { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px; padding: 24px 16px; text-align: center; opacity: 0; transition: opacity .7s ease, transform .9s ease; }
+.istage.on { opacity: 1; }
+/* Studio card */
+.studio { transform: scale(.94); }
+.studio.on { transform: scale(1); }
+.mono { width: 112px; height: 112px; border-radius: 50%; display: grid; place-items: center;
+  border: 3px solid var(--gold); box-shadow: 0 0 0 6px rgba(214,171,76,.12), 0 0 40px rgba(214,171,76,.35);
+  font: 700 58px/1 var(--display); color: var(--gold); padding-top: 4px; }
+.studio-name { font: 700 22px/1.1 var(--display); letter-spacing: .32em; color: var(--ink); margin: 6px 0 0; padding-left: .32em; }
+.presents { font: 500 12px/1 var(--body); letter-spacing: .3em; text-transform: uppercase; color: var(--ink-dim); padding-left: .3em; }
+/* Title screen */
+.floor { position: absolute; left: -40%; right: -40%; bottom: -6%; height: 75%;
+  background: repeating-conic-gradient(#74519a 0 25%, #e6d6b0 0 50%) 0 0 / 25% 25%;
+  transform: perspective(420px) rotateX(62deg); transform-origin: 50% 100%; opacity: .45;
+  -webkit-mask-image: linear-gradient(to top, #000 10%, transparent 95%); mask-image: linear-gradient(to top, #000 10%, transparent 95%); }
+.glow { position: absolute; width: 360px; height: 360px; left: 50%; top: 40%; transform: translate(-50%, -50%);
+  background: radial-gradient(circle, rgba(214,171,76,.35) 0%, rgba(214,171,76,0) 65%); }
+.bigking { position: relative; width: min(42vw, 190px); height: auto; filter: drop-shadow(0 10px 24px rgba(0,0,0,.6)) drop-shadow(0 0 18px rgba(214,171,76,.45)); transform: translateY(30px); transition: transform 1.1s cubic-bezier(.2,.8,.2,1); }
+.titlescr.on .bigking { transform: translateY(0); }
+.ttl { position: relative; margin: 6px 0 0; font: 700 clamp(28px, 9vw, 46px)/1.05 var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--gold); text-shadow: 0 2px 18px rgba(214,171,76,.35); text-wrap: balance; }
+.tby { position: relative; font: 500 13px/1 var(--display); letter-spacing: .3em; text-transform: uppercase; color: var(--ink-dim); padding-left: .3em; }
+.tap { position: absolute; bottom: max(56px, calc(env(safe-area-inset-bottom, 0px) + 40px)); left: 0; right: 0;
+  font: 600 14px/1 var(--body); letter-spacing: .28em; text-transform: uppercase; color: var(--ink); padding-left: .28em; }
+@media (prefers-reduced-motion: no-preference) {
+  .tap { animation: tapPulse 1.6s ease-in-out infinite; }
+  .glow { animation: glowPulse 3s ease-in-out infinite; }
+}
+@keyframes tapPulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+@keyframes glowPulse { 0%, 100% { opacity: .7; } 50% { opacity: 1; } }
+</style>
 </head>
 <body>
+<div id="intro" role="button" tabindex="0" aria-label="Tap to start Royal Chess Arena">
+  <div class="istage studio" id="iStudio">
+    <div class="mono" aria-hidden="true">E</div>
+    <p class="studio-name">ELVIS GAMES</p>
+    <span class="presents">presents</span>
+  </div>
+  <div class="istage titlescr" id="iTitle">
+    <div class="floor" aria-hidden="true"></div>
+    <div class="glow" aria-hidden="true"></div>
+    <svg class="bigking" viewBox="0 0 100 110" aria-hidden="true"><defs><linearGradient id="kg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0cf7a"/><stop offset=".55" stop-color="#d6ab4c"/><stop offset="1" stop-color="#9c7a2e"/></linearGradient></defs><g fill="url(#kg)"><rect x="46.5" y="2" width="7" height="22" rx="1.5"/><rect x="39" y="8" width="22" height="7" rx="1.5"/><path d="M26 32 Q50 20 74 32 L67 56 L33 56 Z"/><rect x="29" y="59" width="42" height="7" rx="2"/><path d="M35 69 L65 69 L71 92 L29 92 Z"/><rect x="22" y="95" width="56" height="10" rx="2.5"/></g></svg>
+    <h2 class="ttl">Royal Chess Arena</h2>
+    <span class="tby">by Elvis</span>
+    <span class="tap">Tap to start</span>
+  </div>
+</div>
 <div class="wrap">
   <header class="masthead">
     <h1>Royal Chess Arena</h1>
@@ -1181,6 +1234,24 @@ button:disabled { cursor: not-allowed; }
   }
 
   syncMenu();
+})();
+</script>
+<script>
+(function () {
+  var intro = document.getElementById('intro');
+  if (!intro) return;
+  var studio = document.getElementById('iStudio'), title = document.getElementById('iTitle');
+  var stage = 0, timers = [];
+  function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+  function clear() { timers.forEach(clearTimeout); timers = []; }
+  function showTitle() { clear(); stage = 2; studio.classList.remove('on'); later(function () { title.classList.add('on'); }, 250); }
+  function enter() { clear(); stage = 3; intro.classList.add('gone'); setTimeout(function () { intro.remove(); }, 700); }
+  later(function () { stage = 1; studio.classList.add('on'); }, 150);
+  later(function () { studio.classList.remove('on'); }, 2300);
+  later(showTitle, 3000);
+  function go() { if (stage < 2) showTitle(); else if (stage === 2) enter(); }
+  intro.addEventListener('click', go);
+  intro.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
 })();
 </script>
 <script>
