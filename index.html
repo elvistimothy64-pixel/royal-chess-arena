@@ -242,6 +242,21 @@ button:disabled { cursor: not-allowed; }
 .revacc strong { color: var(--ink); font-size: 15px; }
 .trial { margin: 0; font-size: 12px; color: var(--ink-dim); max-width: 280px; }
 .lockico { width: 13px; height: 13px; fill: currentColor; vertical-align: -1px; margin-right: 4px; }
+/* History */
+.btn-second { padding: 13px 18px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface-2); font-weight: 600; font-size: 14px; letter-spacing: .04em; }
+.hhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hhead h2 { margin: 0; font: 700 20px/1 var(--display); letter-spacing: .08em; text-transform: uppercase; }
+.hstats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; text-align: center; }
+.hstats div { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 2px; }
+.hstats b { display: block; font: 700 18px/1 var(--body); } .hstats span { display: block; margin-top: 4px; font-size: 11px; color: var(--ink-dim); }
+.hlist { display: flex; flex-direction: column; gap: 8px; }
+.hrow { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); }
+.hav { width: 42px; height: 42px; border-radius: 50%; overflow: hidden; flex: none; border: 2px solid var(--line); background: var(--surface-2); display: grid; place-items: center; font-size: 20px; }
+.hav svg { display: block; width: 100%; height: 100%; }
+.hmid { flex: 1; min-width: 0; } .hmid b { display: block; font-size: 15px; } .hmid small { display: block; margin-top: 2px; font-size: 12px; color: var(--ink-dim); }
+.hres { flex: none; font: 800 11px/1 var(--body); letter-spacing: .08em; text-transform: uppercase; padding: 5px 8px; border-radius: 999px; }
+.hres.win { background: #2f9e5b; color: #fff; } .hres.loss { background: #d43d35; color: #fff; } .hres.draw { background: var(--surface-2); color: var(--ink-dim); }
+.hempty { margin: 0; text-align: center; color: var(--ink-dim); padding: 24px 8px; }
 /* Characters */
 .lvav { width: 38px; height: 38px; border-radius: 50%; overflow: hidden; flex: none; border: 2px solid var(--line); background: var(--surface-2); }
 .lvav svg, .nameav svg, .cface svg, .oppface svg, .unface svg { display: block; width: 100%; height: 100%; }
@@ -408,7 +423,16 @@ button:disabled { cursor: not-allowed; }
       </div>
     </div>
     <button type="button" class="btn-primary" id="start">Start game</button>
+    <button type="button" class="btn-second" id="openHist">Game history</button>
     <p class="note">Works without an internet connection.</p>
+  </section>
+
+  <section id="history" class="card" hidden aria-label="Game history">
+    <div class="hhead"><h2>Game history</h2><button type="button" class="btn" id="histBack">Back</button></div>
+    <div class="hstats" id="hStats"></div>
+    <div class="hlist" id="hList"></div>
+    <button type="button" class="btn" id="histClear">Clear history</button>
+    <p class="note">Games are saved on this phone. Tap a game to replay it.</p>
   </section>
 
   <section id="game" hidden aria-label="Game">
@@ -1389,6 +1413,7 @@ function faceSvg(c, mood) {
     clearInterval(timer);
     S = null;
     $('game').hidden = true;
+    $('history').hidden = true;
     $('menu').hidden = false;
     syncMenu();
   }
@@ -1439,6 +1464,7 @@ function faceSvg(c, mood) {
     S.over = res;
     coachFinish(res);
     played++; S.gameNo = played;
+    if (!S.fromHistory) saveHistory(res);
     try { localStorage.setItem('rca-played', String(played)); } catch (e) {}
     if (!premium && played > FREE_GAMES && (played - FREE_GAMES - 1) % 3 === 0) {
       var pid = S.id;
@@ -1565,6 +1591,57 @@ function faceSvg(c, mood) {
   });
   $('resClose').addEventListener('click', function () { if (S) { S.hideResult = true; render(); } });
   $('start').addEventListener('click', startGame);
+
+  /* ---------- game history (saved on this phone) ---------- */
+  var HKEY = 'rca-hist', HMAX = 40;
+  function loadHist() { try { var h = JSON.parse(localStorage.getItem(HKEY) || '[]'); return Array.isArray(h) ? h : []; } catch (e) { return []; } }
+  function saveHistory(res) {
+    try {
+      var h = loadHist();
+      h.unshift({ t: Date.now(), no: S.gameNo, mode: S.mode, level: S.level, human: S.human, over: { over: true, reason: res.reason, winner: res.winner || null },
+        sans: S.sans.slice(), moves: S.game.stack.map(function (x) { return [x.m.from, x.m.to, x.m.promo || '']; }) });
+      localStorage.setItem(HKEY, JSON.stringify(h.slice(0, HMAX)));
+    } catch (e) {}
+  }
+  function histResult(r) {
+    if (r.mode !== 'cpu') return { k: 'draw', t: r.over.winner ? (r.over.winner === 'w' ? 'White' : 'Black') : 'Draw' };
+    return r.over.winner ? (r.over.winner === r.human ? { k: 'win', t: 'Win' } : { k: 'loss', t: 'Loss' }) : { k: 'draw', t: 'Draw' };
+  }
+  function fmtDate(t) { var d = new Date(t); return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }); }
+  function showHistory() {
+    var h = loadHist(), w = 0, l = 0, d = 0;
+    h.forEach(function (r) { if (r.mode === 'cpu') { var k = histResult(r).k; if (k === 'win') w++; else if (k === 'loss') l++; else d++; } });
+    $('hStats').innerHTML = [[h.length, 'Games'], [w, 'Wins'], [l, 'Losses'], [d, 'Draws']].map(function (x) { return '<div><b>' + x[0] + '</b><span>' + x[1] + '</span></div>'; }).join('');
+    $('hList').innerHTML = h.length ? h.map(function (r, i) {
+      var res = histResult(r), cpu = r.mode === 'cpu', ch = CH[(r.level || 1) - 1];
+      var why = r.over.reason === 'checkmate' ? 'Checkmate' : r.over.reason === 'resign' ? 'Resigned' : r.over.reason === 'time' ? 'On time' : r.over.reason === 'stalemate' ? 'Stalemate' : 'Draw';
+      return '<button type="button" class="hrow" data-i="' + i + '"><span class="hav">' + (cpu ? faceSvg(ch, res.k === 'win' ? 'sad' : 'smile') : '♞︎') + '</span>' +
+        '<span class="hmid"><b>' + (cpu ? 'vs ' + ch.n : 'Two players') + '</b><small>' + (cpu ? 'Level ' + r.level + ' · ' + E.levelName(r.level) + ' · ' : '') + why + ' · ' + r.sans.length + ' moves<br>' + fmtDate(r.t) + '</small></span>' +
+        '<span class="hres ' + res.k + '">' + res.t + '</span></button>';
+    }).join('') : '<p class="hempty">No games yet. Finish a game and it will appear here.</p>';
+    $('histClear').hidden = !h.length;
+    $('menu').hidden = true; $('game').hidden = true; $('history').hidden = false;
+  }
+  $('openHist').addEventListener('click', showHistory);
+  $('histBack').addEventListener('click', function () { $('history').hidden = true; $('menu').hidden = false; });
+  $('histClear').addEventListener('click', function () { if (confirm('Delete all saved games?')) { try { localStorage.removeItem(HKEY); } catch (e) {} showHistory(); } });
+  $('hList').addEventListener('click', function (e) {
+    var b = e.target.closest('.hrow'); if (!b) return;
+    var r = loadHist()[+b.getAttribute('data-i')]; if (!r) return;
+    var g = new E.Game();
+    for (var i = 0; i < r.moves.length; i++) {
+      var mm = r.moves[i], m = g.legal().filter(function (x) { return x.from === mm[0] && x.to === mm[1] && (x.promo || '') === mm[2]; })[0];
+      if (!m) return;
+      g.make(m);
+    }
+    initAudio(); clearInterval(timer); gameId++;
+    S = { id: gameId, game: g, mode: r.mode, level: r.level, human: r.human, flipped: r.mode === 'cpu' && r.human === 'b', sel: -1, legal: [], sans: r.sans.slice(), over: r.over,
+      thinking: false, promo: null, confirm: null, notice: '', hideResult: true, review: null, gameNo: r.no || 999, timed: false, t: { w: 0, b: 0 }, inc: 0, tickAt: 0, fromHistory: true };
+    $('history').hidden = true; $('menu').hidden = true; $('game').hidden = false;
+    coachHide();
+    render();
+    if (reviewAllowed()) startReview(); else { S.hideResult = false; render(); showPaywall('review'); }
+  });
 
   /* ---------- game review ---------- */
   var SYM = { best: '\u2605', good: '\u2713', inacc: '?!', mistake: '?', blunder: '??' };
