@@ -1428,14 +1428,51 @@ function faceSvg(c, mood) {
     if (actx) return;
     try { var AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); } catch (e) { actx = null; }
   }
+  /* wooden board sounds, made from short noise bursts and a low thump */
+  var noiseBuf = null;
+  function noise() {
+    if (noiseBuf) return noiseBuf;
+    var n = Math.floor(actx.sampleRate * 0.12), buf = actx.createBuffer(1, n, actx.sampleRate), d = buf.getChannelData(0);
+    for (var i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    return (noiseBuf = buf);
+  }
+  function knock(at, vol, pitch) {
+    var t = actx.currentTime + at, out = actx.createGain();
+    out.gain.value = 1; out.connect(actx.destination);
+    // 1) sharp click of wood on wood
+    var src = actx.createBufferSource(); src.buffer = noise();
+    var bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2200 * pitch; bp.Q.value = 1.1;
+    var g1 = actx.createGain();
+    g1.gain.setValueAtTime(vol * 0.9, t); g1.gain.exponentialRampToValueAtTime(0.001, t + 0.035);
+    src.connect(bp); bp.connect(g1); g1.connect(out); src.start(t); src.stop(t + 0.05);
+    // 2) hollow body of the board
+    var o = actx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(210 * pitch, t); o.frequency.exponentialRampToValueAtTime(110 * pitch, t + 0.09);
+    var g2 = actx.createGain();
+    g2.gain.setValueAtTime(vol * 1.1, t); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+    o.connect(g2); g2.connect(out); o.start(t); o.stop(t + 0.13);
+    // 3) a little wooden ring
+    var o2 = actx.createOscillator(); o2.type = 'triangle'; o2.frequency.value = 640 * pitch;
+    var g3 = actx.createGain();
+    g3.gain.setValueAtTime(vol * 0.25, t); g3.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+    o2.connect(g3); g3.connect(out); o2.start(t); o2.stop(t + 0.09);
+  }
+  function wood(freq, at, len, vol) {
+    var t = actx.currentTime + at, o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+    o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + len + 0.02);
+  }
   function sound(kind) {
     if (cfg.sound !== 'on') return;
     try {
-      if (actx && actx.state === 'suspended') actx.resume();
-      if (kind === 'move') tone(440, 0, 0.07, 0.1);
-      else if (kind === 'capture') { tone(240, 0, 0.1, 0.16); tone(180, 0.05, 0.1, 0.1); }
-      else if (kind === 'check') { tone(660, 0, 0.09, 0.12); tone(880, 0.09, 0.12, 0.12); }
-      else if (kind === 'end') { tone(523, 0, 0.18, 0.12); tone(392, 0.16, 0.18, 0.12); tone(330, 0.32, 0.3, 0.12); }
+      if (!actx) initAudio();
+      if (!actx) return;
+      if (actx.state === 'suspended') actx.resume();
+      if (kind === 'move') knock(0, 0.55, 1);
+      else if (kind === 'capture') { knock(0, 0.9, 0.9); knock(0.07, 0.45, 1.15); }
+      else if (kind === 'check') { knock(0, 0.7, 1); wood(740, 0.1, 0.22, 0.12); }
+      else if (kind === 'end') { knock(0, 0.7, 0.9); wood(523, 0.18, 0.4, 0.14); wood(392, 0.38, 0.4, 0.14); wood(330, 0.58, 0.6, 0.14); }
     } catch (e) {}
   }
 
