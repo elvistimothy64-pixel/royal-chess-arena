@@ -40,6 +40,7 @@ jobs:
         run: |
           SRC=icon-512.png
           [ -f "$SRC" ] || SRC=icon-192.png
+          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
           mkdir -p assets
           convert "$SRC" -resize 1024x1024 assets/icon-only.png
           npx @capacitor/assets generate --android --iconBackgroundColor '#0f0f10' --iconBackgroundColorDark '#0f0f10'
