@@ -12,6 +12,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Prepare signing key
+        env:
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS_PASS" ]; then echo "Add the KEYSTORE_PASSWORD secret first"; exit 1; fi
+          if [ ! -f release.keystore ]; then
+            keytool -genkeypair -keystore release.keystore -storetype PKCS12 -alias royal -keyalg RSA -keysize 2048 -validity 10000 -storepass "$KS_PASS" -keypass "$KS_PASS" -dname "CN=Elvis, O=Sivle Games, C=NG"
+            git config user.name "github-actions"
+            git config user.email "actions@users.noreply.github.com"
+            git add release.keystore
+            git commit -m "Add signing key"
+            git push origin HEAD:main
+          fi
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -31,7 +45,7 @@ jobs:
             --exclude='.git' --exclude='.github' --exclude='node_modules' \
             --exclude='www' --exclude='android' --exclude='package.json' \
             --exclude='package-lock.json' --exclude='capacitor.config.json' \
-            --exclude='README.md' ./ www/
+            --exclude='release.keystore' --exclude='README.md' ./ www/
 
       - name: Add Android project
         run: npx cap add android
@@ -50,13 +64,26 @@ jobs:
       - name: Sync
         run: npx cap sync android
 
-      - name: Build APK
+      - name: Set version number
+        run: sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" android/app/build.gradle
+
+      - name: Build release APK
         working-directory: android
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleRelease
+
+      - name: Sign APK
+        env:
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          OUT=android/app/build/outputs/apk/release
+          $BT/zipalign -p -f 4 $OUT/app-release-unsigned.apk $OUT/aligned.apk
+          $BT/apksigner sign --ks release.keystore --ks-pass env:KS_PASS --key-pass env:KS_PASS --out $OUT/RoyalChessArena.apk $OUT/aligned.apk
+          $BT/apksigner verify $OUT/RoyalChessArena.apk
 
       - name: Publish APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
-          name: Royal Chess Arena build ${{ github.run_number }}
-          files: android/app/build/outputs/apk/debug/app-debug.apk
+          tag_name: release-${{ github.run_number }}
+          name: Royal Chess Arena release ${{ github.run_number }}
+          files: android/app/build/outputs/apk/release/RoyalChessArena.apk
