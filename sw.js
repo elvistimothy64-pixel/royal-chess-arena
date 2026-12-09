@@ -1,5 +1,5 @@
 /* Royal Chess Arena offline support: keeps the game files on the device so it opens without internet. */
-var CACHE = 'rca-v13';
+var CACHE = 'rca-v14';
 var FILES = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 
 self.addEventListener('install', function (e) {
